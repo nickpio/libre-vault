@@ -39,7 +39,3 @@ class PathResolver:
                         self.alias_index[value.casefold()].append(path)
             return sorted(set(self.alias_index.get(target[:-3].casefold(), [])))
         return []
-
-
-def resolve_paths(paths, aliases, source, target):
-    return PathResolver(paths, aliases).resolve(source, target)

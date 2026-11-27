@@ -7,6 +7,8 @@ offset to select after that edit is applied.
 from dataclasses import dataclass
 import re
 
+from .metadata import frontmatter_line_count
+
 
 @dataclass(frozen=True)
 class Cell:
@@ -61,14 +63,8 @@ def line_bounds(text):
 
 def protected_lines(lines):
     """Frontmatter and fenced code stay literal, including pipe characters."""
-    skip = set()
-    index = 0
-    if lines and lines[0].strip() == '---':
-        for cursor in range(1, len(lines)):
-            if lines[cursor].strip() in ('---', '...'):
-                skip.update(range(cursor + 1))
-                index = cursor + 1
-                break
+    index = frontmatter_line_count(lines)
+    skip = set(range(index))
     fence = None
     while index < len(lines):
         match = re.match(r' {0,3}(`{3,}|~{3,})', lines[index])
@@ -565,7 +561,7 @@ def table_move_column(text, cursor, delta):
     return _with_table(text, cursor, mutate)
 
 
-def _move_caret(text, table, row, column):
+def _move_caret(table, row, column):
     cell = table.cells[row][column]
     caret = cell.start
     return _edit(caret, caret, '', caret)
@@ -581,18 +577,18 @@ def table_next_cell(text, cursor):
     column = min(location.column, columns - 1)
     if location.row == 0:
         if column + 1 < columns:
-            return _move_caret(text, table, 0, column + 1)
+            return _move_caret(table, 0, column + 1)
         if table.rows:
-            return _move_caret(text, table, 2, 0)
+            return _move_caret(table, 2, 0)
         return table_add_row_below(text, cursor)
     if location.row == 1:
         if table.rows:
-            return _move_caret(text, table, 2, column)
+            return _move_caret(table, 2, column)
         return table_add_row_below(text, cursor)
     if column + 1 < columns:
-        return _move_caret(text, table, location.row, column + 1)
+        return _move_caret(table, location.row, column + 1)
     if location.body_index + 1 < len(table.rows):
-        return _move_caret(text, table, location.row + 1, 0)
+        return _move_caret(table, location.row + 1, 0)
     return table_add_row_below(text, cursor)
 
 
@@ -621,15 +617,15 @@ def table_previous_cell(text, cursor):
     column = min(location.column, columns - 1)
     if location.row >= 2:
         if column > 0:
-            return _move_caret(text, table, location.row, column - 1)
+            return _move_caret(table, location.row, column - 1)
         if location.body_index > 0:
-            return _move_caret(text, table, location.row - 1, columns - 1)
-        return _move_caret(text, table, 0, columns - 1)
+            return _move_caret(table, location.row - 1, columns - 1)
+        return _move_caret(table, 0, columns - 1)
     if location.row == 1:
-        return _move_caret(text, table, 0, column)
+        return _move_caret(table, 0, column)
     if column > 0:
-        return _move_caret(text, table, 0, column - 1)
-    return _move_caret(text, table, 0, 0)
+        return _move_caret(table, 0, column - 1)
+    return _move_caret(table, 0, 0)
 
 
 def table_from_model(text, cursor, headers, alignments, rows):

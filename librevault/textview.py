@@ -41,7 +41,7 @@ class EditorTextView(Gtk.TextView):
                            Gdk.EventType.DOUBLE_BUTTON_PRESS, Gdk.EventType.TRIPLE_BUTTON_PRESS,
                            Gdk.EventType.BUTTON_RELEASE)
                 and event.window == self.get_window(Gtk.TextWindowType.TEXT)):
-            x, y = self.window_to_buffer_coords(Gtk.TextWindowType.TEXT, int(event.x), int(event.y))
+            _, y = self.window_to_buffer_coords(Gtk.TextWindowType.TEXT, int(event.x), int(event.y))
             safe_y = self._hit_y(y)
             if safe_y != y:
                 event.y += safe_y - y

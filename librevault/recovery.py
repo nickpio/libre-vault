@@ -287,6 +287,4 @@ class VersionHistoryStore:
 
     def _write(self, path, versions):
         self._ensure()
-        target = self._file(path)
-        write_json(target, [asdict(version) for version in versions], prefix='.history-')
-        os.chmod(target, 0o600)
+        write_json(self._file(path), [asdict(version) for version in versions], prefix='.history-')

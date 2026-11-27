@@ -1,4 +1,5 @@
 """Foldable Markdown regions. Offsets only — never rewrites note text."""
+from bisect import bisect_right
 from dataclasses import dataclass
 
 from .formatting import markdown_layout
@@ -68,13 +69,7 @@ def _heading_end(text, layout, heading):
 
 def _line_index(starts, offset):
     # starts is sorted and includes 0. The last start at or before offset wins.
-    index = 0
-    for candidate, origin in enumerate(starts):
-        if origin <= offset:
-            index = candidate
-        else:
-            break
-    return index
+    return max(0, bisect_right(starts, offset) - 1)
 
 
 def compute_regions(text, layout=None):

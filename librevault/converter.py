@@ -8,6 +8,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
 from .editing import TextEdit, markdown_link
+from .markdown_parsers import is_escaped as _escaped
 from .organization import _protected_ranges
 from .vault import MARKDOWN, VaultError
 
@@ -39,15 +40,6 @@ def _apply(text, spans):
     for start, end, replacement in sorted(spans, key=lambda item: item[0], reverse=True):
         text = text[:start] + replacement + text[end:]
     return text
-
-
-def _escaped(text, index):
-    slashes = 0
-    index -= 1
-    while index >= 0 and text[index] == '\\':
-        slashes += 1
-        index -= 1
-    return slashes % 2 == 1
 
 
 def _unescape(value):

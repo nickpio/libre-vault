@@ -4,6 +4,7 @@ import re
 from urllib.parse import quote
 
 from .formatting import markdown_layout
+from .markdown_parsers import is_escaped as _escaped
 
 
 @dataclass(frozen=True)
@@ -11,13 +12,6 @@ class TextEdit:
     start: int
     end: int
     replacement: str
-
-
-def _escaped(text, position):
-    count = 0
-    while position > count and text[position - count - 1] == '\\':
-        count += 1
-    return count % 2 == 1
 
 
 def _toggle_pair(text, start, end, marker):

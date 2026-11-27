@@ -39,12 +39,12 @@ from .gtk_runtime import install_window_header
 from .panels import SIDEBAR_DEFAULT_RATIO, SIDEBAR_MAX, SIDEBAR_OPEN_LIMIT, SlidingPanel, sidebar_widths
 from .tabs import WorkspaceTabs
 from .navigation import Location, NavigationHistory
-from .bookmarks import (BOOKMARK_ICONS, Bookmark, BookmarkManager, BookmarkStore, WorkspaceManager,
-                        ask_text, confirm, graph_open_state, with_moved_root)
-from .editor_ui import NotePane, line_hits, math_pixbuf, selection_overlaps
+from .bookmarks import BOOKMARK_ICONS, Bookmark, BookmarkStore, graph_open_state, with_moved_root
+from .bookmarks_ui import BookmarkManager
+from .editor_ui import NotePane
 from .vault_lifecycle import VaultLifecycleMixin
 from .worker import Snapshot, VaultWorker
-from .widgets import count_summary, scrolled, text_buffer
+from .widgets import cancel_source, clear_children, count_summary, scrolled, text_buffer
 from .workspace_ui import WorkspaceStateMixin
 from .workspace import LastVaultStore, SavedWorkspacesStore, WorkspaceStore
 from .templates import (
@@ -419,7 +419,6 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
         sidebar.pack_start(self.bookmarks_scroll, False, False, 0)
         from .tags_ui import TagPane
         self.tag_pane = TagPane(self)
-        sidebar.pack_start(self.tag_pane, False, False, 0)
         self.files_heading = Gtk.Label(label='Files', xalign=0)
         self.files_heading.get_style_context().add_class('caption')
         sidebar.pack_start(self.files_heading, False, False, 0)
@@ -480,7 +479,6 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
         for dock in (self.left_dock, self.right_dock):
             dock.get_style_context().add_class('sidebar-dock')
             dock.set_group_name('librevault-panels-' + str(id(self)))
-        sidebar.remove(self.tag_pane)
         for dock, child, title in [(self.left_dock, sidebar, 'Files'), (self.left_dock, self.tag_pane, 'Tags')]:
             child.dock_id = title.lower()
             dock.append_page(child, Gtk.Label(label=title))
@@ -508,7 +506,6 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
         self.tabs.connect('page-reordered', self.rebuild_sliding_tabs)
         from .layout_ui import WorkspaceLayout
         self.workspace_layout = WorkspaceLayout(self, editor_column)
-        self.editor_split = self.workspace_layout
         center.pack1(self.workspace_layout, True, False)
         self.context = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         self.context.get_style_context().add_class('sidebar')
@@ -784,10 +781,35 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
         return True
 
 
+    def _append_closable_tab(self, page, title, close_tooltip, tooltip=None):
+        tab = Gtk.Box(spacing=6)
+        if tooltip is not None:
+            tab.set_tooltip_text(tooltip)
+        label = Gtk.Label(label=title) if isinstance(title, str) else title
+        tab.pack_start(label, True, True, 0)
+        close = self.icon_button('window-close-symbolic', close_tooltip,
+                                 lambda *_: self.close_note(page))
+        close.set_focus_on_click(False)
+        tab.pack_end(close, False, False, 0)
+        tab.show_all()
+        self.tabs.append_page(page, tab)
+
+    def _show_singleton(self, attr, factory, *, show_all=False, destroy_with_parent=False, on_destroy=None):
+        dialog = getattr(self, attr)
+        if dialog is None:
+            dialog = factory()
+            setattr(self, attr, dialog)
+            if destroy_with_parent:
+                dialog.set_destroy_with_parent(True)
+            dialog.connect('destroy', on_destroy or (lambda *_: setattr(self, attr, None)))
+            if show_all:
+                dialog.show_all()
+        else:
+            dialog.present()
+        return dialog
+
     def cancel_file_render(self):
-        if self.file_render_source is not None:
-            GLib.source_remove(self.file_render_source)
-            self.file_render_source = None
+        cancel_source(self, 'file_render_source')
 
     def cancel_work(self, *, user=False):
         self.cancel_file_render()
@@ -1284,15 +1306,7 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
             def action():
                 pane = NotePane(self, recovered if recovered is not None else self.vault.read(relative))
                 self.panes[relative] = pane
-                tab = Gtk.Box(spacing=6)
-                tab.set_tooltip_text(relative)
-                tab.pack_start(pane.tab_label, True, True, 0)
-                close = self.icon_button('window-close-symbolic', 'Close note · Ctrl+W',
-                                         lambda *_: self.close_note(pane))
-                close.set_focus_on_click(False)
-                tab.pack_end(close, False, False, 0)
-                tab.show_all()
-                self.tabs.append_page(pane, tab)
+                self._append_closable_tab(pane, pane.tab_label, 'Close note · Ctrl+W', tooltip=relative)
                 pane.show_all()
             self.try_action(action)
         if relative not in self.panes:
@@ -1843,8 +1857,7 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
             for bases in tuple(self.bases_views):
                 bases.refresh_if_changed()
         self.outline_rows = []
-        for child in self.context.get_children():
-            child.destroy()
+        clear_children(self.context)
         page = self.active_page()
         if isinstance(page, CanvasView) and self.vault:
             self.save_button.set_sensitive(True)
@@ -2187,14 +2200,8 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
             return
         self.remember_location()
         graph = GraphView(self, local=local, state=state)
-        tab = Gtk.Box(spacing=6)
-        tab.pack_start(Gtk.Label(label='Local graph' if graph.local.get_active() else 'Graph'), True, True, 0)
-        close = self.icon_button('window-close-symbolic', 'Close graph tab · Ctrl+W',
-                                 lambda *_: self.close_note(graph))
-        close.set_focus_on_click(False)
-        tab.pack_end(close, False, False, 0)
-        tab.show_all()
-        self.tabs.append_page(graph, tab)
+        title = 'Local graph' if graph.local.get_active() else 'Graph'
+        self._append_closable_tab(graph, title, 'Close graph tab · Ctrl+W')
         self.tabs.set_current_page(self.tabs.page_num(graph))
         graph.canvas.grab_focus()
         self.update_context()
@@ -2231,14 +2238,7 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
                     return page
         self.remember_location()
         bases = BasesView(self, state=state)
-        tab = Gtk.Box(spacing=6)
-        tab.pack_start(Gtk.Label(label='Bases'), True, True, 0)
-        close = self.icon_button('window-close-symbolic', 'Close bases tab · Ctrl+W',
-                                 lambda *_: self.close_note(bases))
-        close.set_focus_on_click(False)
-        tab.pack_end(close, False, False, 0)
-        tab.show_all()
-        self.tabs.append_page(bases, tab)
+        self._append_closable_tab(bases, 'Bases', 'Close bases tab · Ctrl+W')
         self.tabs.set_current_page(self.tabs.page_num(bases))
         bases.search.grab_focus()
         self.update_context()
@@ -2259,13 +2259,7 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
     def show_converter(self, *_):
         if not self.vault:
             return None
-        if self.converter_dialog is None:
-            self.converter_dialog = ConverterDialog(self)
-            self.converter_dialog.connect('destroy', lambda *_: setattr(self, 'converter_dialog', None))
-            self.converter_dialog.show_all()
-        else:
-            self.converter_dialog.present()
-        return self.converter_dialog
+        return self._show_singleton('converter_dialog', lambda: ConverterDialog(self), show_all=True)
 
     def open_canvas(self, relative):
         if not self.vault:
@@ -2282,15 +2276,7 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
             record = self.vault.read_canvas(relative)
             view = CanvasView(self, record)
             opened.append(view)
-            tab = Gtk.Box(spacing=6)
-            tab.set_tooltip_text(relative)
-            tab.pack_start(view.tab_label, True, True, 0)
-            close = self.icon_button('window-close-symbolic', 'Close canvas · Ctrl+W',
-                                     lambda *_: self.close_note(view))
-            close.set_focus_on_click(False)
-            tab.pack_end(close, False, False, 0)
-            tab.show_all()
-            self.tabs.append_page(view, tab)
+            self._append_closable_tab(view, view.tab_label, 'Close canvas · Ctrl+W', tooltip=relative)
             self.tabs.set_current_page(self.tabs.page_num(view))
             view.drawing.grab_focus()
 
@@ -2339,12 +2325,8 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
             self.open_canvas(selected.canvas_path)
 
     def show_settings(self, *_):
-        if self.settings_dialog is None:
-            self.settings_dialog = SettingsDialog(self)
-            self.settings_dialog.set_destroy_with_parent(True)
-            self.settings_dialog.connect('destroy', self.settings_closed)
-        else:
-            self.settings_dialog.present()
+        self._show_singleton('settings_dialog', lambda: SettingsDialog(self),
+                             destroy_with_parent=True, on_destroy=self.settings_closed)
         # Modal grabs can swallow the gear's leave event. Defer until after
         # GtkButton's release handler, which would otherwise restore PRELIGHT.
         GLib.idle_add(self.clear_settings_button_state)
@@ -2513,8 +2495,7 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
             self.status.set_text(f'Could not save bookmarks: {error}')
 
     def refresh_bookmark_list(self, select=0):
-        for row in self.bookmark_list.get_children():
-            row.destroy()
+        clear_children(self.bookmark_list)
         for index, bookmark in enumerate(self.bookmark_items):
             row = Gtk.ListBoxRow()
             row.index = index
@@ -2686,11 +2667,7 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
     def show_bookmarks(self, *_):
         if self.vault is None:
             return
-        if self.bookmark_manager is None:
-            self.bookmark_manager = BookmarkManager(self)
-            self.bookmark_manager.connect('destroy', lambda *_: setattr(self, 'bookmark_manager', None))
-        else:
-            self.bookmark_manager.present()
+        self._show_singleton('bookmark_manager', lambda: BookmarkManager(self))
 
     def rename_bookmark(self, index, title):
         if not 0 <= index < len(self.bookmark_items):
@@ -2719,26 +2696,8 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
         self.refresh_bookmark_list(select=index)
         self.status.set_text(f'Removed bookmark · {removed.display_title()}')
 
-
-
-
-
-
-
-
-
-
-
-
-
-
     def show_keybinds(self):
-        if self.cheatsheet is None:
-            self.cheatsheet = KeybindCheatsheet(self)
-            self.cheatsheet.set_destroy_with_parent(True)
-            self.cheatsheet.connect('destroy', lambda *_: setattr(self, 'cheatsheet', None))
-        else:
-            self.cheatsheet.present()
+        self._show_singleton('cheatsheet', lambda: KeybindCheatsheet(self), destroy_with_parent=True)
 
     def on_delete(self, *_):
         return not self.confirm_panes(self.editors())

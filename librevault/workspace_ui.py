@@ -1,25 +1,95 @@
 """Saving, restoring, and managing named workspace layouts."""
 import math
 
-from gi.repository import GLib, Gtk
+from gi.repository import GLib, Gtk, Pango
 
 from .bases_ui import BasesView
-from .bookmarks import WorkspaceManager, ask_text, confirm
 from .canvas_ui import CanvasView
 from .editor_ui import NotePane
 from .graph_ui import GraphView
 from .navigation import Location, NavigationHistory
+from .widgets import ask_text, clear_children, confirm
 
 
-def _prompt(*args, **kwargs):
-    """Resolve prompts through the window module so existing patch points hold."""
-    from . import app
-    return getattr(app, 'ask_text', ask_text)(*args, **kwargs)
+class WorkspaceManager(Gtk.Dialog):
+    """Load or delete named workspace layouts for the current vault."""
 
+    def __init__(self, owner):
+        super().__init__(title='Workspaces', transient_for=owner, modal=True)
+        self.owner = owner
+        self.set_destroy_with_parent(True)
+        self.set_default_size(420, 360)
+        self.add_button('Close', Gtk.ResponseType.CLOSE)
+        self.connect('response', lambda *_: self.destroy())
+        content = self.get_content_area()
+        content.set_border_width(12)
+        content.set_spacing(8)
+        self.list = Gtk.ListBox()
+        self.list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.list.set_activate_on_single_click(False)
+        self.list.connect('row-activated', lambda *_: self.load_selected())
+        self.list.connect('row-selected', lambda *_: self.update_buttons())
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(180)
+        scroll.add(self.list)
+        content.pack_start(scroll, True, True, 0)
+        buttons = Gtk.Box(spacing=8)
+        self.load_button = Gtk.Button(label='Load')
+        self.delete_button = Gtk.Button(label='Delete')
+        self.load_button.connect('clicked', lambda *_: self.load_selected())
+        self.delete_button.connect('clicked', lambda *_: self.delete_selected())
+        buttons.pack_start(self.load_button, False, False, 0)
+        buttons.pack_end(self.delete_button, False, False, 0)
+        content.pack_start(buttons, False, False, 0)
+        self.empty = Gtk.Label(label='No saved layouts.')
+        self.empty.get_style_context().add_class('muted')
+        self.list.set_placeholder(self.empty)
+        self.empty.show()
+        self.reload()
+        self.show_all()
 
-def _confirm(*args, **kwargs):
-    from . import app
-    return getattr(app, 'confirm', confirm)(*args, **kwargs)
+    def reload(self):
+        if self.in_destruction():
+            return
+        clear_children(self.list)
+        names = self.owner.saved_workspace_names()
+        for name in names:
+            row = Gtk.ListBoxRow()
+            row.workspace_name = name
+            label = Gtk.Label(label=name, xalign=0)
+            label.set_ellipsize(Pango.EllipsizeMode.END)
+            row.add(label)
+            row.get_accessible().set_name(name)
+            self.list.add(row)
+        self.list.show_all()
+        rows = self.list.get_children()
+        if rows:
+            self.list.select_row(rows[0])
+        self.update_buttons()
+
+    def update_buttons(self):
+        chosen = self.selected_name() is not None
+        self.load_button.set_sensitive(chosen)
+        self.delete_button.set_sensitive(chosen)
+
+    def selected_name(self):
+        row = self.list.get_selected_row()
+        return row.workspace_name if row is not None else None
+
+    def load_selected(self):
+        name = self.selected_name()
+        if name and self.owner.load_named_workspace(name):
+            self.destroy()
+
+    def delete_selected(self):
+        name = self.selected_name()
+        if not name:
+            return
+        if not confirm(self, f'Delete workspace layout “{name}”?', 'Delete'):
+            return
+        self.owner.delete_named_workspace(name)
+        self.reload()
 
 
 class WorkspaceStateMixin:
@@ -39,14 +109,14 @@ class WorkspaceStateMixin:
     def save_workspace_layout(self, *_):
         if self.vault is None:
             return
-        name = _prompt(self, 'Save workspace layout', 'Name this layout', accept='Save')
+        name = ask_text(self, 'Save workspace layout', 'Name this layout', accept='Save')
         if name is None:
             return
         if not name:
             self.status.set_text('Enter a workspace name.')
             return
         if name in self.saved_workspaces.names(self.vault.root):
-            if not _confirm(self, f'Replace the saved layout “{name}”?', 'Replace'):
+            if not confirm(self, f'Replace the saved layout “{name}”?', 'Replace'):
                 return
         self.save_named_workspace(name)
 
@@ -69,11 +139,7 @@ class WorkspaceStateMixin:
     def manage_workspaces(self, *_):
         if self.vault is None:
             return
-        if self.workspace_manager is None:
-            self.workspace_manager = WorkspaceManager(self)
-            self.workspace_manager.connect('destroy', lambda *_: setattr(self, 'workspace_manager', None))
-        else:
-            self.workspace_manager.present()
+        self._show_singleton('workspace_manager', lambda: WorkspaceManager(self))
 
     def load_named_workspace(self, name):
         if self.vault is None:

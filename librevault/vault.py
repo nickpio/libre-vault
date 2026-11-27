@@ -6,20 +6,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
-import os
 from .platform_support import set_file_mode
 from pathlib import Path, PurePosixPath
-import re
 import stat
 import sqlite3
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 from .durable import synced_temporary, replace_durably
 from .markdown_parsers import new_parser
 from .vault_options import VaultPaths
 from .index import NoteIndex, TextCache
 from .mentions import Mention, find_mentions
-from .metadata import matches_query, note_metadata, query_terms, search_result
+from .metadata import frontmatter_range, matches_query, note_metadata, query_terms, search_result
 
 
 class VaultError(Exception):
@@ -79,12 +77,9 @@ MARKDOWN.inline.ruler.before('link', 'wikilink', wiki_rule)
 
 def parse(text: str):
     # Frontmatter remains verbatim in storage but is not interpreted as content.
-    lines = text.splitlines(keepends=True)
-    if lines and lines[0].strip() == '---':
-        for i in range(1, len(lines)):
-            if lines[i].strip() in ('---', '...'):
-                text = ''.join(lines[i + 1:])
-                break
+    bounds = frontmatter_range(text)
+    if bounds:
+        text = text[bounds[2]:]
     return MARKDOWN.parse(text)
 
 

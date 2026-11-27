@@ -22,16 +22,23 @@ class SearchResult:
     line: int = 1
 
 
+def frontmatter_line_count(lines):
+    """Return the number of lines occupied by a closed YAML frontmatter block."""
+    if not lines or lines[0].strip() != '---':
+        return 0
+    for index in range(1, len(lines)):
+        if lines[index].strip() in ('---', '...'):
+            return index + 1
+    return 0
+
+
 def frontmatter_range(text):
     lines = text.splitlines(keepends=True)
-    if not lines or lines[0].strip() != '---':
+    count = frontmatter_line_count(lines)
+    if not count:
         return None
-    end = len(lines[0])
-    for line in lines[1:]:
-        end += len(line)
-        if line.strip() in ('---', '...'):
-            return len(lines[0]), end - len(line), end
-    return None
+    end = sum(len(line) for line in lines[:count])
+    return len(lines[0]), end - len(lines[count - 1]), end
 
 
 def property_mapping(source):

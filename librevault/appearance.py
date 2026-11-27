@@ -109,6 +109,22 @@ textview.live-editor, .editor-preview {{
 '''
 
 
+def hex_to_rgb(value, default=None):
+    """Parse ``#rgb`` or ``#rrggbb`` into normalized ``(r, g, b)`` floats."""
+    if not isinstance(value, str):
+        return default
+    text = value.strip()
+    if text.startswith('#') and len(text) in (4, 7):
+        digits = text[1:]
+        if len(digits) == 3:
+            digits = ''.join(char * 2 for char in digits)
+        try:
+            return tuple(int(digits[index:index + 2], 16) / 255 for index in (0, 2, 4))
+        except ValueError:
+            return default
+    return default
+
+
 def font_size_pixels(widget, points=MIN_FONT_SIZE):
     """Convert the minimum readable point size for Cairo's pixel-based text."""
     dpi = widget.get_screen().get_resolution()

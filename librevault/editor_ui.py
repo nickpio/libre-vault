@@ -8,7 +8,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib, Pango
 
 from .attachments import attachment_markdown, store_attachment
 from .editing import TextEdit, format_inline, list_enter, markdown_link
-from .editor_render import EditorRenderMixin, line_hits, math_pixbuf, selection_overlaps
+from .editor_render import EditorRenderMixin
 from .findbar import FindBar
 from .folding import FoldState, compute_regions
 from .history import BufferHistory
@@ -51,7 +51,6 @@ class NotePane(EditorRenderMixin, Gtk.Box):
         self.image_widgets = []
         self.diagram_widgets = []
         self.diagrams = []
-        self._diagram_theme = None
         self.math_widgets = []
         self.embed_widgets = []
         self.table_widgets = []

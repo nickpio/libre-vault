@@ -12,6 +12,8 @@ import re
 
 import cairo
 
+from .appearance import hex_to_rgb
+
 
 _TEXT_COMMAND = re.compile(r'\\text\{([^{}]*)\}')
 _ENVIRONMENTS = {
@@ -79,7 +81,7 @@ def render_math_png(expression, color, dpi=150):
     prepared = prepare_math(expression)
     if isinstance(prepared, str):
         return _render_simple(prepared, color, dpi)
-    return _png(_layout_surface(prepared, color, dpi))
+    return surface_png(_layout_surface(prepared, color, dpi))
 
 
 def expand_newcommands(expression):
@@ -450,13 +452,10 @@ def _stroke_delimiter(context, kind, x, top, height, color, left):
 
 
 def _rgb(color):
-    text = str(color).strip()
-    if len(text) == 7 and text.startswith('#'):
-        return tuple(int(text[index:index + 2], 16) / 255 for index in (1, 3, 5))
-    return (0.93, 0.93, 0.93)
+    return hex_to_rgb(str(color), (0.93, 0.93, 0.93))
 
 
-def _png(surface):
+def surface_png(surface):
     output = BytesIO()
     surface.write_to_png(output)
     return output.getvalue()

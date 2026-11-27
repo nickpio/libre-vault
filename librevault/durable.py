@@ -100,17 +100,36 @@ def synced_temporary(directory, write, *, prefix, binary=True):
             os.unlink(temporary)
 
 
-def write_json(path, data, *, prefix, indent=None):
+def read_json(path, default=None):
+    """Read UTF-8 JSON from ``path``, returning ``default`` if unreadable or invalid."""
+    try:
+        return json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError, UnicodeError):
+        return default
+
+
+def read_json_dict(path):
+    """Read a JSON object from ``path``, returning an empty dict on any error."""
+    data = read_json(path)
+    return data if isinstance(data, dict) else {}
+
+
+def write_json(path, data, *, prefix, indent=None, create_parents=False):
     """Durably replace ``path`` with ``data`` as UTF-8 JSON.
 
-    The parent directory must exist. The file is created with mode 0600 on
-    POSIX. Errors are those of ``write_synced_temporary`` and
+    When ``create_parents`` is true, missing parent directories are created with
+    mode 0700. Otherwise the parent directory must exist. The file is created
+    with mode 0600 on POSIX. Errors are those of ``write_synced_temporary`` and
     ``replace_durably``; a value JSON cannot encode raises before ``path``
     changes.
     """
+    parent = Path(path).parent
+    if create_parents:
+        parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+
     def write(handle):
         json.dump(data, handle, ensure_ascii=False, indent=indent)
         handle.write('\n')
 
-    with synced_temporary(Path(path).parent, write, prefix=prefix, binary=False) as temporary:
+    with synced_temporary(parent, write, prefix=prefix, binary=False) as temporary:
         replace_durably(temporary, path)

@@ -14,6 +14,7 @@ from .attachments import local_path
 from .commands import CommandPalette
 from .navigation import matching_notes
 from .vault import VaultError
+from .widgets import cancel_source, clear_children
 
 
 class QuickSwitcher(CommandPalette):
@@ -25,9 +26,11 @@ class QuickSwitcher(CommandPalette):
         self.search.get_accessible().set_name('Quick switcher')
         self.results_scroll.set_max_content_height(240)
 
+    def populate_rows(self):
+        pass
+
     def filter_commands(self, *_):
-        for row in self.results.get_children():
-            row.destroy()
+        clear_children(self.results)
         vault = self.owner.vault
         if vault:
             aliases = {path: vault.metadata(path).aliases for path in vault.notes}
@@ -36,7 +39,7 @@ class QuickSwitcher(CommandPalette):
                 row.title = path
                 row.action = lambda path=path: self.owner.open_note(path)
                 label = Gtk.Label(label=path, xalign=0)
-                label.set_ellipsize(3)
+                label.set_ellipsize(Pango.EllipsizeMode.END)
                 label.set_margin_top(7)
                 label.set_margin_bottom(7)
                 row.add(label)
@@ -111,9 +114,7 @@ class LinkPreview:
         return False
 
     def _cancel_timer(self):
-        if self.timer is not None:
-            GLib.source_remove(self.timer)
-            self.timer = None
+        cancel_source(self, 'timer')
 
     def show(self, widget, source, target, rectangle, window):
         self._cancel_timer()
@@ -474,27 +475,32 @@ class EditorNavigation:
         self.link_preview.consider(view, self.pane.note.path, target, ctrl, rectangle, self.pane.window)
         return False
 
-    def link_at(self, offset):
+    def _link_target_at(self, offset):
         if any(span.style == 'code' and span.start <= offset < span.end for span in self.pane.spans):
             return None
         text = self.pane.text()
         pattern = r'!?\[\[([^\]\n]+)\]\]|!?\[[^\]\n]*\]\(([^)\n]+)\)'
         for match in re.finditer(pattern, text):
-            if match.start() <= offset < match.end():
-                if not any(span.style == 'link' and span.start < match.end()
-                           and span.end > match.start() for span in self.pane.spans):
+            if not (match.start() <= offset < match.end()):
+                continue
+            if not any(span.style == 'link' and span.start < match.end()
+                       and span.end > match.start() for span in self.pane.spans):
+                continue
+            target = (match.group(1) or match.group(2)).split('|', 1)[0]
+            if match.group(2):
+                result = parseLinkDestination(text, match.start(2), len(text))
+                if not result.ok:
                     continue
-                target = (match.group(1) or match.group(2)).split('|', 1)[0]
-                if match.group(2):
-                    result = parseLinkDestination(text, match.start(2), len(text))
-                    if not result.ok:
-                        continue
-                    target = result.str
-                url = urlsplit(target)
-                if url.scheme or url.netloc:
-                    return None
-                return target
+                target = result.str
+            return target
         return None
+
+    def link_at(self, offset):
+        target = self._link_target_at(offset)
+        if target is None:
+            return None
+        url = urlsplit(target)
+        return None if url.scheme or url.netloc else target
 
     def pointer_event(self, view, event):
         # Inspect original coordinates before EditorTextView clamps blank
@@ -523,34 +529,16 @@ class EditorNavigation:
                     and self.pane.buffer.get_iter_at_offset(span.start - 1).has_tag(self.pane.hidden)
                     for span in self.pane.spans):
                 return False
-        target = self.link_at(offset)
+        target = self._link_target_at(offset)
         if target is None:
-            # External links are not note targets. Open those directly.
-            return self._open_external(view, iterator.get_offset())
+            return False
+        url = urlsplit(target)
+        if url.scheme or url.netloc:
+            if url.scheme in ('http', 'https', 'mailto'):
+                Gtk.show_uri_on_window(self.pane.window, target, Gdk.CURRENT_TIME)
+                return True
+            return False
         # Destroy the preview before navigation can unmap its parent view.
         self.leave()
         self.pane.window.follow_link(self.pane.note.path, target)
         return True
-
-    def _open_external(self, view, offset):
-        if any(span.style == 'code' and span.start <= offset < span.end for span in self.pane.spans):
-            return False
-        text = self.pane.text()
-        pattern = r'!?\[\[([^\]\n]+)\]\]|!?\[[^\]\n]*\]\(([^)\n]+)\)'
-        for match in re.finditer(pattern, text):
-            if not (match.start() <= offset < match.end()):
-                continue
-            if not any(span.style == 'link' and span.start < match.end()
-                       and span.end > match.start() for span in self.pane.spans):
-                continue
-            target = (match.group(1) or match.group(2)).split('|', 1)[0]
-            if match.group(2):
-                result = parseLinkDestination(text, match.start(2), len(text))
-                if not result.ok:
-                    continue
-                target = result.str
-            url = urlsplit(target)
-            if url.scheme in ('http', 'https', 'mailto'):
-                Gtk.show_uri_on_window(self.pane.window, target, Gdk.CURRENT_TIME)
-                return True
-        return False

@@ -98,7 +98,7 @@ class VaultTests(unittest.TestCase):
         path = self.write('Note.md', 'original')
         vault = Vault(self.root)
         note = vault.read('Note.md')
-        with patch('librevault.vault.os.fchmod', side_effect=OSError('mode')):
+        with patch('librevault.vault.set_file_mode', side_effect=OSError('mode')):
             with self.assertRaises(OSError) as caught:
                 vault.save(note, 'revised')
         self.assertNotIsInstance(caught.exception, (AtomicReplacementError, DirectorySyncError))

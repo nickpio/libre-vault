@@ -1,6 +1,5 @@
 """Typed GTK frontmatter form, shared by the inspector and properties dialog."""
 from datetime import date, datetime
-import json
 import math
 import re
 from pathlib import Path
@@ -8,7 +7,7 @@ from pathlib import Path
 import yaml
 from gi.repository import Gtk, Pango
 
-from .durable import write_json
+from .durable import read_json_dict, write_json
 
 
 TYPES = ('text', 'number', 'checkbox', 'date', 'datetime', 'list', 'yaml')
@@ -34,14 +33,10 @@ class PropertyForm(Gtk.Box):
     def __init__(self, properties, root):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.registry_path = Path(root) / '.librevault' / 'property-types.json'
-        try:
-            if self.registry_path.parent.is_symlink() or self.registry_path.is_symlink():
-                raise OSError('Property type registry must be inside the vault.')
-            self.registry = json.loads(self.registry_path.read_text(encoding='utf-8'))
-            if not isinstance(self.registry, dict):
-                self.registry = {}
-        except (OSError, ValueError):
+        if self.registry_path.parent.is_symlink() or self.registry_path.is_symlink():
             self.registry = {}
+        else:
+            self.registry = read_json_dict(self.registry_path)
         self.rows = []
         self.connect('destroy', lambda *_: self.rows.clear())
         for key, value in properties.items():
@@ -182,7 +177,7 @@ class PropertyForm(Gtk.Box):
 
     def source(self):
         properties = {}
-        for _, name, kind, getter in self.rows:
+        for _, name, _, getter in self.rows:
             key = name.get_text().strip()
             if not key or key in properties:
                 raise ValueError('Property names must be nonempty and unique.')

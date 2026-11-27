@@ -1,7 +1,6 @@
 """Recoverable vault organization and source-preserving link updates."""
 import copy
 import hashlib
-import json
 import os
 from .platform_support import set_file_mode
 from pathlib import Path, PurePosixPath
@@ -10,7 +9,7 @@ import shutil
 import uuid
 from urllib.parse import quote, unquote, urlsplit
 
-from .durable import sync_directory
+from .durable import sync_directory, write_json
 from .metadata import frontmatter_range, rename_tag as rename_tag_text
 
 
@@ -45,13 +44,8 @@ def _prepare_recovery(vault, name, details, originals):
                 os.fsync(handle.fileno())
             notes.append({'path': path, 'backup': filename, 'revision': hashlib.sha256(raw).hexdigest()})
         manifest = {**details, 'notes': notes}
-        with (backup / 'manifest.tmp').open('x', encoding='utf-8') as handle:
-            set_file_mode(handle, 0o600)
-            json.dump(manifest, handle, ensure_ascii=False, indent=2)
-            handle.flush()
-            os.fsync(handle.fileno())
-        (backup / 'manifest.tmp').rename(backup / 'manifest.json')
-        for directory in (backup, parent, parent.parent):
+        write_json(backup / 'manifest.json', manifest, prefix='.manifest-', indent=2)
+        for directory in (parent, parent.parent):
             sync_directory(directory)
         return backup
     except Exception:
@@ -75,6 +69,20 @@ def _prepare_tag_backup(vault, old, new, originals):
          'source': old, 'destination': new},
         originals,
     )
+
+
+def _rollback_written(vault, written):
+    """Restore previously saved notes without overwriting intervening external edits."""
+    from .vault import Conflict
+    restored, errors = [], []
+    for original, saved in reversed(written):
+        try:
+            vault.save(saved, original.text)
+            restored.append(original.path)
+        except (Conflict, OSError) as rollback_error:
+            errors.append((original.path, rollback_error))
+    vault.refresh()
+    return restored, errors
 
 
 def _discard_backup(backup):
@@ -264,32 +272,21 @@ def move(vault, relative, destination):
             raise VaultError('The destination appeared during the move.')
         source.rename(target)
     except Exception as error:
-        rollback_errors = []
-        for original, saved in reversed(written):
-            # Never overwrite an intervening external edit during rollback.
-            try:
-                vault.save(saved, original.text)
-            except (Conflict, OSError) as rollback_error:
-                rollback_errors.append(str(rollback_error))
-        vault.refresh()
+        _, rollback_errors = _rollback_written(vault, written)
         if rollback_errors:
             raise VaultError(f'Move stopped and some link updates could not be rolled back. '
                              f'Original note bytes and the move manifest are preserved in {backup}. '
-                             f'{rollback_errors[0]}') from error
+                             f'{rollback_errors[0][1]}') from error
         if backup:
             try:
-                shutil.rmtree(backup)
-                if backup.parent.exists() and not any(backup.parent.iterdir()):
-                    backup.parent.rmdir()
+                _discard_backup(backup)
             except OSError:
                 raise VaultError(f'Move stopped. Original notes were restored; a recovery copy remains in {backup}. {error}') from error
         raise
     vault.refresh()
     if backup:
         try:
-            shutil.rmtree(backup)
-            if backup.parent.exists() and not any(backup.parent.iterdir()):
-                backup.parent.rmdir()
+            _discard_backup(backup)
         except OSError:
             vault.organization_notice = f'Recovery copies retained in {backup}'
     return mapping
@@ -322,16 +319,7 @@ def rename_tag(vault, old, new):
         for note, text in edits:
             written.append((note, vault.save(note, text)))
     except Exception as error:
-        rollback_errors = []
-        restored = []
-        for original, saved in reversed(written):
-            # Never overwrite an intervening external edit during rollback.
-            try:
-                vault.save(saved, original.text)
-                restored.append(original.path)
-            except (Conflict, OSError) as rollback_error:
-                rollback_errors.append((original.path, rollback_error))
-        vault.refresh()
+        restored, rollback_errors = _rollback_written(vault, written)
         if rollback_errors:
             still_changed = ', '.join(path for path, _ in rollback_errors)
             restored_text = ', '.join(restored) or 'none'

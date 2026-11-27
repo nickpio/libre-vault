@@ -156,7 +156,7 @@ def graph_worker(connection, index_path, options):
                 filesystem = VaultPaths(vault_root, VaultOptions.from_dict(filesystem_options))
                 options['attachment_paths'] = [
                     (Path(directory) / name).relative_to(vault_root).as_posix()
-                    for directory, folders, files in filesystem.walk()
+                    for directory, _, files in filesystem.walk()
                     for name in files if not name.lower().endswith('.md')]
             colors = {}
             compiled = [(query_terms(group['query']), group['color']) for group in groups]
@@ -164,7 +164,7 @@ def graph_worker(connection, index_path, options):
                 # Stream note text instead of retaining a second vault-sized
                 # copy in the layout process.
                 for row in db.execute('SELECT path,aliases,links,text FROM notes'):
-                    path, aliases, links, text = row
+                    path, _, _, text = row
                     if compiled:
                         metadata = note_metadata(text)
                         for terms, color in compiled:

@@ -6,6 +6,7 @@ wikilinks, and Markdown links. Offsets refer to the text that was searched.
 from dataclasses import dataclass
 import re
 
+from .markdown_parsers import is_escaped as _escaped
 from .metadata import frontmatter_range
 
 
@@ -114,15 +115,6 @@ def _excluded_ranges(text):
         ranges.append((fence_at, len(text)))
     ranges.extend(_link_ranges(text))
     return ranges
-
-
-def _escaped(text, index):
-    count = 0
-    index -= 1
-    while index >= 0 and text[index] == '\\':
-        count += 1
-        index -= 1
-    return count % 2 == 1
 
 
 def _link_ranges(text):

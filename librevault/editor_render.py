@@ -1,6 +1,5 @@
 """Live-preview rendering for note buffers: spans, embeds, lists, and widgets."""
 from functools import lru_cache
-from io import BytesIO
 import re
 
 from gi.repository import GdkPixbuf, GLib, Gtk, Pango
@@ -9,7 +8,9 @@ from .appearance import PALETTES, TITLE_FONTS
 from .attachments import local_path
 from .folding import compute_regions
 from .formatting import markdown_layout
+from .math_render import render_math_png
 from .mermaid import render_mermaid
+from .metadata import frontmatter_range
 from .preferences import MIN_FONT_SIZE
 from .reading import pixbuf_bytes, scaled_pixbuf
 from .render_plan import Concealment, hidden_changes, reconcile
@@ -23,15 +24,7 @@ def math_pixbuf(expression, color, dpi=140):
     if not expression or len(expression) > 400:
         return None
     try:
-        from matplotlib import rc_context
-        from matplotlib.mathtext import math_to_image
-        output = BytesIO()
-        with rc_context({'savefig.transparent': True}):
-            math_to_image('$' + expression + '$', output, dpi=dpi, format='png', color=color)
-        loader = GdkPixbuf.PixbufLoader()
-        loader.write(output.getvalue())
-        loader.close()
-        pixbuf = loader.get_pixbuf()
+        pixbuf = pixbuf_bytes(render_math_png(expression, color, dpi=dpi))
     except Exception:
         return None
     if pixbuf is not None and pixbuf.get_width() > 640:
@@ -149,13 +142,9 @@ class EditorRenderMixin:
             self.rebuild_diagram_widgets(layout.diagrams)
             self.rebuild_preview_widgets(layout)
             rebuilt = True
-        else:
-            if self._diagram_theme != self.window.preferences.theme:
-                self.rebuild_diagram_widgets(self.diagrams)
-                rebuilt = True
-            if self.fold_regions is None:
-                self.fold_regions = compute_regions(text)
-                self.folds.prune(self.fold_regions)
+        elif self.fold_regions is None:
+            self.fold_regions = compute_regions(text)
+            self.folds.prune(self.fold_regions)
         # Without a buffer edit, every tag from the last pass is still in place
         # and only the concealment can differ.
         if rebuilt or self._tags_stale or self._tagged_mode != self.mode:
@@ -342,14 +331,13 @@ class EditorRenderMixin:
         return widget, self.buffer.create_tag(None, pixels_above_lines=pixbuf.get_height() + 8)
 
     def rebuild_diagram_widgets(self, diagrams):
-        self._diagram_theme = self.window.preferences.theme
         self._sync_entries(self.diagram_widgets, [
             (start, end, self._descriptor('diagram', source), source)
             for start, end, source in diagrams], self.diagram_widget)
 
     def diagram_widget(self, source):
         try:
-            rendered = render_mermaid(source, PALETTES[self._diagram_theme])
+            rendered = render_mermaid(source, PALETTES[self.window.preferences.theme])
             pixbuf = pixbuf_bytes(rendered.png)
         except (OSError, ValueError, RuntimeError):
             return None
@@ -497,11 +485,8 @@ class EditorRenderMixin:
             source = opened.text() if opened is not None else self.window.vault.read(relative).text
         except (OSError, VaultError, AttributeError):
             return relative
-        body = source
-        if body.startswith('---\n'):
-            end = re.search(r'\n(?:---|\.\.\.)\s*\n', body)
-            if end:
-                body = body[end.end():]
+        bounds = frontmatter_range(source)
+        body = source[bounds[2]:] if bounds else source
         for line in body.splitlines():
             stripped = line.strip().lstrip('#').strip()
             if stripped and not stripped.startswith('![['):

@@ -24,6 +24,14 @@ the rest of the package, so that every module can use it without a cycle.
 from markdown_it import MarkdownIt
 
 
+def is_escaped(text, position):
+    """True when ``text[position]`` is preceded by an odd number of backslashes."""
+    slashes = 0
+    while position > slashes and text[position - slashes - 1] == '\\':
+        slashes += 1
+    return slashes % 2 == 1
+
+
 def new_parser(*, tables=False, strikethrough=False):
     """Return a commonmark parser with the requested GFM extensions and no raw HTML."""
     parser = MarkdownIt('commonmark', {'html': False})

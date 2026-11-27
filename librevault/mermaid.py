@@ -5,7 +5,6 @@ images. Anything else becomes a styled source card instead of a parser error.
 """
 from dataclasses import dataclass, field
 from functools import lru_cache
-from io import BytesIO
 import math
 import re
 
@@ -14,6 +13,9 @@ import gi
 gi.require_version('Pango', '1.0')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Pango, PangoCairo
+
+from .appearance import hex_to_rgb
+from .math_render import surface_png as _png
 
 
 MAX_SOURCE = 20000
@@ -846,13 +848,12 @@ def _draw_relation(context, source, target, operator, label, muted, bright, card
     context.stroke()
     context.set_dash([], 0)
     parent_at_target = operator.endswith('|>') or operator.endswith('>')
-    parent_at_source = operator.startswith('<|') or operator.startswith('<')
     if '|>' in operator or '<|' in operator:
         point = (x2, y2) if parent_at_target else (x1, y1)
         origin = (x1, y1) if parent_at_target else (x2, y2)
         _triangle(context, origin[0], origin[1], point[0], point[1], bright, filled=False)
     elif '>' in operator or '<' in operator:
-        if parent_at_target or operator.endswith('>'):
+        if parent_at_target:
             _arrow_head(context, x1, y1, x2, y2, bright)
         else:
             _arrow_head(context, x2, y2, x1, y1, bright)
@@ -940,10 +941,7 @@ def _paint_text(context, text, font, color, x, y, wrap):
 
 
 def _rgb(value):
-    text = str(value).strip()
-    if len(text) == 7 and text.startswith('#'):
-        return tuple(int(text[index:index + 2], 16) / 255 for index in (1, 3, 5))
-    return (0.8, 0.8, 0.8)
+    return hex_to_rgb(str(value), (0.8, 0.8, 0.8))
 
 
 def _limit(surface, max_w=720, max_h=880):
@@ -957,9 +955,3 @@ def _limit(surface, max_w=720, max_h=880):
     context.set_source_surface(surface, 0, 0)
     context.paint()
     return scaled
-
-
-def _png(surface):
-    output = BytesIO()
-    surface.write_to_png(output)
-    return output.getvalue()

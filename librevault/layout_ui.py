@@ -1,5 +1,5 @@
 """Recursive GTK pane groups and shared-buffer note windows."""
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, Gtk, Pango
 import math
 
 from .splitview import SplitTextView
@@ -83,7 +83,7 @@ class PaneGroup(Gtk.Box):
         content.canonical = pane
         label = Gtk.Box(spacing=4)
         title = Gtk.Label(label=getattr(getattr(pane, 'note', None), 'path', 'Graph'))
-        title.set_ellipsize(3)
+        title.set_ellipsize(Pango.EllipsizeMode.END)
         title.set_max_width_chars(20)
         label.pack_start(title, True, True, 0)
         close = Gtk.Button(label='×', relief=Gtk.ReliefStyle.NONE)

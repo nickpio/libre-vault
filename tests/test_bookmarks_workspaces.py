@@ -352,7 +352,7 @@ class BookmarkWorkspaceUiTests(unittest.TestCase):
         self.window.show_bookmarks()
         manager = self.window.bookmark_manager
         self.assertEqual([row.title for row in manager.list.get_children()], ['A', 'B'])
-        with patch('librevault.bookmarks.ask_text', return_value='Pinned'):
+        with patch('librevault.bookmarks_ui.ask_text', return_value='Pinned'):
             manager.rename_button.clicked()
         self.assertEqual(self.window.bookmark_items[0].title, 'Pinned')
         self.assertEqual(self.window.bookmark_list.get_row_at_index(0).title, 'Pinned')
@@ -392,10 +392,10 @@ class BookmarkWorkspaceUiTests(unittest.TestCase):
         self.window.manage_workspaces()
         manager = self.window.workspace_manager
         self.assertEqual(manager.selected_name(), 'Writing')
-        with patch('librevault.bookmarks.confirm', return_value=False):
+        with patch('librevault.workspace_ui.confirm', return_value=False):
             manager.delete_button.clicked()
         self.assertEqual(self.window.saved_workspace_names(), ['Writing'])
-        with patch('librevault.bookmarks.confirm', return_value=True):
+        with patch('librevault.workspace_ui.confirm', return_value=True):
             manager.delete_button.clicked()
         self.assertEqual(self.window.saved_workspace_names(), [])
         self.assertIsNone(self.window.saved_workspaces.get(self.root, 'Writing'))
@@ -406,12 +406,12 @@ class BookmarkWorkspaceUiTests(unittest.TestCase):
         self.window.load_vault(self.root)
         wait_for_work(self.window)
         self.window.open_note('A.md')
-        with patch('librevault.app.ask_text', return_value='Research') as prompt:
+        with patch('librevault.workspace_ui.ask_text', return_value='Research') as prompt:
             self.window.save_workspace_layout()
         prompt.assert_called_once()
         self.assertEqual(self.window.saved_workspaces.get(self.root, 'Research')['active'], 'A.md')
-        with patch('librevault.app.ask_text', return_value='Research'), \
-             patch('librevault.app.confirm', return_value=False) as confirm:
+        with patch('librevault.workspace_ui.ask_text', return_value='Research'), \
+             patch('librevault.workspace_ui.confirm', return_value=False) as confirm:
             self.window.save_workspace_layout()
         confirm.assert_called_once()
         self.assertEqual(self.window.saved_workspaces.get(self.root, 'Research')['active'], 'A.md')

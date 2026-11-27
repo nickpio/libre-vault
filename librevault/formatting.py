@@ -12,13 +12,13 @@ from urllib.parse import unquote
 from markdown_it.rules_inline import backticks, emphasis, link
 
 from .anchors import image_alt_size, parse_image_size
-from .markdown_parsers import new_parser
+from .markdown_parsers import is_escaped as _escaped, new_parser
+from .metadata import frontmatter_line_count
 from .syntax import highlight_code
 from .tables import find_tables
 from .vault import wiki_rule
 
 IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg', '.ico', '.tif', '.tiff'}
-_IMAGE_SUFFIXES = IMAGE_SUFFIXES
 CALLOUT_RE = re.compile(
     r'^[ \t]{0,3}(?:>[ \t]?)+[ \t]*\[!(?P<kind>[A-Za-z][A-Za-z0-9_-]*)\](?P<fold>[+-])?(?:[ \t]+(?P<title>[^\n]*))?$'
 )
@@ -240,7 +240,7 @@ def _standalone_image(token):
             if size is not None:
                 width, height = size
         path = unquote(target.split('#', 1)[0].strip())
-        if PurePosixPath(path).suffix.lower() not in _IMAGE_SUFFIXES:
+        if PurePosixPath(path).suffix.lower() not in IMAGE_SUFFIXES:
             return None
         return path, width, height
     return None
@@ -361,13 +361,6 @@ def _paired_spans(text, blockers, skippable):
 def obsidian_comment_ranges(text):
     """Character ranges of %%comments%%, including their markers."""
     return [(span.start, span.end) for span in markdown_layout(text).spans if span.style == 'comment']
-
-
-def _escaped(text, index):
-    slashes = 0
-    while index - slashes > 0 and text[index - slashes - 1] == '\\':
-        slashes += 1
-    return slashes % 2 == 1
 
 
 def _occupied(ranges, start, end):
@@ -510,16 +503,12 @@ def markdown_layout(text):
         offsets.append(offsets[-1] + len(line))
     spans, skip, items, lists, headings, images, callouts, diagrams = [], set(), [], [], [], [], [], []
     block_ranges, code_ranges = [], []
-    first = 0
-    if lines and lines[0].strip() == '---':
-        for index, line in enumerate(lines[1:], 1):
-            if line.strip() in ('---', '...'):
-                first = index + 1
-                spans.append(Span(0, offsets[first], 'metadata'))
-                spans.append(Span(0, offsets[first], 'syntax'))
-                block_ranges.append((0, offsets[first]))
-                skip.update(range(first))
-                break
+    first = frontmatter_line_count(lines)
+    if first:
+        spans.append(Span(0, offsets[first], 'metadata'))
+        spans.append(Span(0, offsets[first], 'syntax'))
+        block_ranges.append((0, offsets[first]))
+        skip.update(range(first))
     env = {}
     tokens = MARKDOWN.parse(''.join(lines[first:]), env)
     for token_index, token in enumerate(tokens):

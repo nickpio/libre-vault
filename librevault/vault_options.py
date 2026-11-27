@@ -26,8 +26,7 @@ class VaultOptions:
 
 
 class VaultOptionsStore(WorkspaceStore):
-    def __init__(self, preferences_path):
-        self.path = Path(preferences_path).with_name('vault-settings.json')
+    filename = 'vault-settings.json'
 
     def load(self, root):
         return VaultOptions.from_dict(super().load(root))

@@ -2,7 +2,7 @@
 import gi
 
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, Gtk, Pango
 
 from .shortcuts import APP_SHORTCUTS, EDITOR_SHORTCUTS, KEYBIND_GROUPS, effective_shortcuts, shortcut_label
 
@@ -45,6 +45,24 @@ class CommandPalette(Gtk.EventBox):
         self.results_scroll.add(self.results)
         content.pack_start(self.results_scroll, False, False, 0)
         self.results.connect('row-selected', self.reveal_selected)
+        self.populate_rows()
+        self.empty = Gtk.Label(label='No matching commands', xalign=0)
+        self.empty.set_no_show_all(True)
+        content.pack_start(self.empty, False, False, 0)
+        hint = Gtk.Label(label='↑↓ Navigate     Enter Run     Esc Close', xalign=0)
+        hint.get_style_context().add_class('palette-hint')
+        content.pack_start(hint, False, False, 0)
+        self.search.connect('changed', self.filter_commands)
+        self.search.connect('activate', self.run_selected)
+        self.search.connect('key-press-event', self.search_key_press)
+        self.results.connect('row-activated', lambda *_: self.run_selected())
+        self.connect('button-press-event', self.outside_click)
+        self.connect('size-allocate', self.resize_card)
+        self.connect('destroy', self.restore_focus)
+        self.resize_card(self, owner.overlay.get_allocation())
+
+    def populate_rows(self):
+        owner = self.owner
         # Keep the keyboard reference first as more commands are added.
         actions = [('Open keybind cheatsheet', owner.show_keybinds),
                    ('Open vault', owner.choose_vault), ('Open settings', owner.show_settings)]
@@ -111,20 +129,6 @@ class CommandPalette(Gtk.EventBox):
             command.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
             row.add(command)
             self.results.add(row)
-        self.empty = Gtk.Label(label='No matching commands', xalign=0)
-        self.empty.set_no_show_all(True)
-        content.pack_start(self.empty, False, False, 0)
-        hint = Gtk.Label(label='↑↓ Navigate     Enter Run     Esc Close', xalign=0)
-        hint.get_style_context().add_class('palette-hint')
-        content.pack_start(hint, False, False, 0)
-        self.search.connect('changed', self.filter_commands)
-        self.search.connect('activate', self.run_selected)
-        self.search.connect('key-press-event', self.search_key_press)
-        self.results.connect('row-activated', lambda *_: self.run_selected())
-        self.connect('button-press-event', self.outside_click)
-        self.connect('size-allocate', self.resize_card)
-        self.connect('destroy', self.restore_focus)
-        self.resize_card(self, owner.overlay.get_allocation())
 
     def resize_card(self, _, allocation):
         width = max(1, min(self.max_width, allocation.width - 32))
@@ -384,7 +388,7 @@ class TemplatePicker(Gtk.Dialog):
             label.set_margin_bottom(6)
             label.set_margin_start(8)
             label.set_margin_end(8)
-            label.set_ellipsize(3)
+            label.set_ellipsize(Pango.EllipsizeMode.END)
             row.add(label)
             self.results.add(row)
         self.empty = Gtk.Label(label='No matching templates', xalign=0)
@@ -457,6 +461,13 @@ class TemplatePicker(Gtk.Dialog):
         return False
 
 
+def _cancel_on_escape(dialog, event):
+    if event.keyval == Gdk.KEY_Escape:
+        dialog.response(Gtk.ResponseType.CANCEL)
+        return True
+    return False
+
+
 class NoteNameDialog(Gtk.Dialog):
     def __init__(self, owner):
         super().__init__(title='New note from template', transient_for=owner, modal=True, use_header_bar=True)
@@ -464,7 +475,7 @@ class NoteNameDialog(Gtk.Dialog):
         self.add_button('Create', Gtk.ResponseType.OK)
         self.set_default_response(Gtk.ResponseType.OK)
         self.set_response_sensitive(Gtk.ResponseType.OK, False)
-        self.connect('key-press-event', self._key_press)
+        self.connect('key-press-event', _cancel_on_escape)
         content = self.get_content_area()
         content.set_border_width(16)
         content.set_spacing(8)
@@ -478,12 +489,6 @@ class NoteNameDialog(Gtk.Dialog):
         self.show_all()
         self.entry.grab_focus()
 
-    def _key_press(self, _, event):
-        if event.keyval == Gdk.KEY_Escape:
-            self.response(Gtk.ResponseType.CANCEL)
-            return True
-        return False
-
 
 class UniqueNoteDialog(Gtk.Dialog):
     def __init__(self, owner, templates):
@@ -491,7 +496,7 @@ class UniqueNoteDialog(Gtk.Dialog):
         self.add_button('Cancel', Gtk.ResponseType.CANCEL)
         self.add_button('Create', Gtk.ResponseType.OK)
         self.set_default_response(Gtk.ResponseType.OK)
-        self.connect('key-press-event', self._key_press)
+        self.connect('key-press-event', _cancel_on_escape)
         content = self.get_content_area()
         content.set_border_width(16)
         content.set_spacing(8)
@@ -515,9 +520,3 @@ class UniqueNoteDialog(Gtk.Dialog):
     def template_path(self):
         selected = self.template_choice.get_active_id()
         return '' if selected in (None, '', 'blank') else selected
-
-    def _key_press(self, _, event):
-        if event.keyval == Gdk.KEY_Escape:
-            self.response(Gtk.ResponseType.CANCEL)
-            return True
-        return False

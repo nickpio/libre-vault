@@ -125,7 +125,7 @@ if BUFFER_AVAILABLE:
             self.hidden = self.buffer.create_tag(None, invisible=True)
             self.occurrence_tag = self.buffer.create_tag(None)
             self.list_tags = {}
-            self.formatted_text = self.preview_theme = self._diagram_theme = self.fold_regions = None
+            self.formatted_text = self.preview_theme = self.fold_regions = None
             self.spans, self.items, self.headings, self.diagrams, self.math_spans, self.callouts = [], [], [], [], [], []
             self.list_widgets, self.image_widgets, self.diagram_widgets = [], [], []
             self.math_widgets, self.embed_widgets, self.table_widgets, self.callout_widgets = [], [], [], []

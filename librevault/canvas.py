@@ -129,10 +129,10 @@ def add_node(document: CanvasDocument, node_type: str, *, x=0, y=0, width=None, 
     node = CanvasNode(
         id=_new_identifier(document, fields.pop('id', None)),
         type=node_type,
-        x=_coordinate(x, 'Node x'),
-        y=_coordinate(y, 'Node y'),
-        width=_coordinate(default_width if width is None else width, 'Node width'),
-        height=_coordinate(default_height if height is None else height, 'Node height'),
+        x=_json_int(x, 'Node x'),
+        y=_json_int(y, 'Node y'),
+        width=_json_int(default_width if width is None else width, 'Node width'),
+        height=_json_int(default_height if height is None else height, 'Node height'),
     )
     _apply_node_fields(node, fields, creating=True)
     _validate_node(node)
@@ -148,13 +148,13 @@ def update_node(document: CanvasDocument, node_id: str, **fields) -> CanvasNode:
     if 'id' in fields or 'type' in fields:
         raise CanvasError('Canvas card ids and types stay fixed. Add a new card instead.')
     if 'x' in fields:
-        node.x = _coordinate(fields.pop('x'), 'Node x')
+        node.x = _json_int(fields.pop('x'), 'Node x')
     if 'y' in fields:
-        node.y = _coordinate(fields.pop('y'), 'Node y')
+        node.y = _json_int(fields.pop('y'), 'Node y')
     if 'width' in fields:
-        node.width = _coordinate(fields.pop('width'), 'Node width')
+        node.width = _json_int(fields.pop('width'), 'Node width')
     if 'height' in fields:
-        node.height = _coordinate(fields.pop('height'), 'Node height')
+        node.height = _json_int(fields.pop('height'), 'Node height')
     _apply_node_fields(node, fields, creating=False)
     _validate_node(node)
     return node
@@ -171,8 +171,8 @@ def move_node(document: CanvasDocument, node_id: str, x, y) -> CanvasNode:
 
 
 def resize_node(document: CanvasDocument, node_id: str, width, height) -> CanvasNode:
-    width = _coordinate(width, 'Node width')
-    height = _coordinate(height, 'Node height')
+    width = _json_int(width, 'Node width')
+    height = _json_int(height, 'Node height')
     if width < 1 or height < 1:
         raise CanvasError('Node size must be positive.')
     return update_node(document, node_id, width=width, height=height)
@@ -559,12 +559,6 @@ def _optional_choice(value, choices, label) -> str | None:
 
 
 def _json_int(value, label) -> int:
-    if type(value) is not int:
-        raise CanvasError(f'{label} must be an integer.')
-    return value
-
-
-def _coordinate(value, label) -> int:
     if type(value) is not int:
         raise CanvasError(f'{label} must be an integer.')
     return value

@@ -282,11 +282,8 @@ def _parser():
 
 def _body(lines: list[str]) -> int:
     """Return the first content line after a closed YAML frontmatter block."""
-    if lines and lines[0].strip() == '---':
-        for index in range(1, len(lines)):
-            if lines[index].strip() in ('---', '...'):
-                return index + 1
-    return 0
+    from .metadata import frontmatter_line_count
+    return frontmatter_line_count(lines)
 
 
 def _visible_text(token) -> str:

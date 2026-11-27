@@ -7,7 +7,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gdk, GLib, Gtk, Pango
 
-from .appearance import font_size_pixels
+from .appearance import font_size_pixels, hex_to_rgb
 from .canvas import (
     SIDES, CanvasFile, add_edge, add_node, move_node, remove_edge, remove_node, resize_node, update_edge, update_node,
 )
@@ -32,15 +32,7 @@ def paint_color(value):
         return None
     if value in PRESET_COLORS:
         return PRESET_COLORS[value]
-    if value.startswith('#') and len(value) in (4, 7):
-        text = value[1:]
-        if len(text) == 3:
-            text = ''.join(character * 2 for character in text)
-        try:
-            return tuple(int(text[index:index + 2], 16) / 255 for index in (0, 2, 4))
-        except ValueError:
-            return None
-    return None
+    return hex_to_rgb(value)
 
 
 def side_anchor(node, side):

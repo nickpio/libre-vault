@@ -1,30 +1,40 @@
 """Per-vault workspace state stored outside the vault."""
 import copy
-import json
 from pathlib import Path
 
-from .durable import write_json
+from .durable import read_json_dict, write_json
 
 
-class WorkspaceStore:
+class VaultJsonStore:
+    """JSON object file keyed by resolved vault root, stored beside settings.json."""
+
+    filename = ''
+    prefix = '.workspace-'
+
     def __init__(self, preferences_path):
-        self.path = Path(preferences_path).with_name('workspaces.json')
+        self.path = Path(preferences_path).with_name(self.filename)
 
     def _read(self):
-        try:
-            data = json.loads(self.path.read_text(encoding='utf-8'))
-            return data if isinstance(data, dict) else {}
-        except (OSError, ValueError, UnicodeError):
-            return {}
+        return read_json_dict(self.path)
+
+    def _key(self, root):
+        return str(Path(root).resolve())
+
+    def _write(self, data):
+        write_json(self.path, data, prefix=self.prefix, indent=2, create_parents=True)
+
+
+class WorkspaceStore(VaultJsonStore):
+    filename = 'workspaces.json'
 
     def load(self, root):
-        data = self._read().get(str(Path(root).resolve()), {})
+        data = self._read().get(self._key(root), {})
         return data if isinstance(data, dict) else {}
 
     def save(self, root, state):
         data = self._read()
-        data[str(Path(root).resolve())] = state
-        _write(self.path, data)
+        data[self._key(root)] = state
+        self._write(data)
 
 
 class LastVaultStore:
@@ -32,15 +42,12 @@ class LastVaultStore:
         self.path = Path(preferences_path).with_name('session.json')
 
     def load(self):
-        try:
-            data = json.loads(self.path.read_text(encoding='utf-8'))
-            path = data.get('last_vault') if isinstance(data, dict) else None
-            return path if isinstance(path, str) and '\x00' not in path and Path(path).is_absolute() else None
-        except (OSError, ValueError, UnicodeError):
-            return None
+        path = read_json_dict(self.path).get('last_vault')
+        return path if isinstance(path, str) and '\x00' not in path and Path(path).is_absolute() else None
 
     def save(self, root):
-        _write(self.path, {'last_vault': str(root) if root is not None else None})
+        write_json(self.path, {'last_vault': str(root) if root is not None else None},
+                   prefix='.workspace-', indent=2, create_parents=True)
 
 
 def workspace_name(name):
@@ -53,7 +60,7 @@ def workspace_name(name):
     return name
 
 
-class SavedWorkspacesStore:
+class SavedWorkspacesStore(VaultJsonStore):
     """Named layouts for each vault, in saved-workspaces.json beside workspaces.json.
 
     A layout is the same document the live workspace stores: open tabs, the active
@@ -61,18 +68,7 @@ class SavedWorkspacesStore:
     includes note text, and it is not written into the vault.
     """
 
-    def __init__(self, preferences_path):
-        self.path = Path(preferences_path).with_name('saved-workspaces.json')
-
-    def _read(self):
-        try:
-            data = json.loads(self.path.read_text(encoding='utf-8'))
-            return data if isinstance(data, dict) else {}
-        except (OSError, ValueError, UnicodeError):
-            return {}
-
-    def _key(self, root):
-        return str(Path(root).resolve())
+    filename = 'saved-workspaces.json'
 
     def _vault(self, root):
         vault = self._read().get(self._key(root), {})
@@ -99,7 +95,7 @@ class SavedWorkspacesStore:
             vault = {}
         vault[label] = copy.deepcopy(state)
         data[key] = vault
-        _write(self.path, data)
+        self._write(data)
 
     def delete(self, root, name):
         data = self._read()
@@ -112,10 +108,5 @@ class SavedWorkspacesStore:
             data[key] = vault
         else:
             data.pop(key, None)
-        _write(self.path, data)
+        self._write(data)
         return True
-
-
-def _write(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    write_json(path, data, prefix='.workspace-', indent=2)

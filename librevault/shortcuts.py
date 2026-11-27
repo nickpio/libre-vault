@@ -186,16 +186,13 @@ class HotkeyStore:
         self.path = Path(preferences_path).with_name('hotkeys.json')
 
     def load(self):
-        import json
-        try:
-            data = json.loads(self.path.read_text())
-            return {key: value for key, value in data.items() if isinstance(key, str) and isinstance(value, str)} if isinstance(data, dict) else {}
-        except (OSError, ValueError):
-            return {}
+        from .durable import read_json_dict
+        return {key: value for key, value in read_json_dict(self.path).items()
+                if isinstance(key, str) and isinstance(value, str)}
 
     def save(self, bindings):
-        from .workspace import _write
-        _write(self.path, bindings)
+        from .durable import write_json
+        write_json(self.path, bindings, prefix='.hotkeys-', indent=2, create_parents=True)
 
 
 def validate_hotkey(bindings, identifier, accelerator):

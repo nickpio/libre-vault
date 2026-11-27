@@ -1,6 +1,4 @@
 """Native GTK reading view for Markdown, local media and note transclusions."""
-from io import BytesIO
-from pathlib import Path
 import re
 import sys
 from urllib.parse import quote
@@ -15,8 +13,9 @@ from .attachments import AUDIO_SUFFIXES, MEDIA_SUFFIXES, local_path
 from .appearance import PALETTES
 from .formatting import enable_safe_html, obsidian_comment_ranges
 from .markdown_parsers import new_parser
-from .math_render import render_math_png
+from .math_render import render_math_png, surface_png
 from .mermaid import render_mermaid
+from .metadata import frontmatter_range
 from .preferences import MIN_FONT_SIZE
 from .navigation_ui import LinkPreview, note_link_from_uri
 from .syntax import code_markup
@@ -162,10 +161,9 @@ def strip_obsidian_comments(source):
 def reading_source(source):
     """Keep footnote definitions outside the main block stream."""
     lines, definitions = [], []
-    if source.startswith('---\n'):
-        end = re.search(r'^\s*(?:---|\.\.\.)\s*$', source[4:], re.M)
-        if end:
-            source = source[4 + end.end():].lstrip('\n')
+    bounds = frontmatter_range(source)
+    if bounds:
+        source = source[bounds[2]:].lstrip('\n')
     source = strip_obsidian_comments(source)
     fenced = False
     continuing = False
@@ -440,9 +438,7 @@ class PdfView(Gtk.Box):
         context.paint()
         context.scale(scale, scale)
         page.render(context)
-        output = BytesIO()
-        surface.write_to_png(output)
-        self.image.set_from_pixbuf(pixbuf_bytes(output.getvalue()))
+        self.image.set_from_pixbuf(pixbuf_bytes(surface_png(surface)))
         self.counter.set_text(f'{self.page + 1} / {count}')
 
 

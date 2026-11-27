@@ -1,7 +1,6 @@
 """Validated application preferences, stored separately from note vaults."""
 from dataclasses import asdict, dataclass, fields
-import json
-from .durable import write_json
+from .durable import read_json, write_json
 from .platform_support import app_directory
 from pathlib import Path
 import unicodedata
@@ -144,11 +143,7 @@ class PreferencesStore:
         self.path = Path(path) if path is not None else config / 'settings.json'
 
     def load(self):
-        try:
-            return Preferences.from_dict(json.loads(self.path.read_text(encoding='utf-8')))
-        except (OSError, ValueError, UnicodeError):
-            return Preferences()
+        return Preferences.from_dict(read_json(self.path))
 
     def save(self, preferences):
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        write_json(self.path, asdict(preferences), prefix='.settings-', indent=2)
+        write_json(self.path, asdict(preferences), prefix='.settings-', indent=2, create_parents=True)
