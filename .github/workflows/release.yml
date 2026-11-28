@@ -1,0 +1,224 @@
+name: Release
+# Push a tag such as v0.1.0 to build, sign, and publish a GitHub release.
+# A manual run builds and signs the same files and uploads them as a workflow
+# artifact without publishing a release, so the pipeline can be tested first.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version for test builds (no release is published)'
+        required: true
+        default: '0.0.0-test'
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  PYTHONUNBUFFERED: '1'
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = push ] && [ "$REF_TYPE" = tag ]; then version=${REF_NAME#v}; else version=$INPUT_VERSION; fi
+          # Debian versions must start with a digit; keep to a SemVer-like form.
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-~][0-9A-Za-z.]+)?$'; then
+            echo "::error::Version '$version' must look like 1.2.3 or 1.2.3-rc.1 (tag v1.2.3)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    # Build on the oldest supported runner: the bundle keeps the build system's
+    # glibc requirement, so older glibc reaches more distributions.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # Hosted runners have no FUSE, for appimagetool or the AppImage check.
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 \
+            gir1.2-poppler-0.18 adwaita-icon-theme binutils xvfb file desktop-file-utils \
+            fonts-noto-core
+          python3 -m venv --system-site-packages .venv-build
+          .venv-build/bin/python -m pip install -r requirements-build.txt
+      - name: Install appimagetool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL"
+          echo "$APPIMAGETOOL_SHA256  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+      - name: Build executable and AppImage
+        run: |
+          PYTHON=.venv-build/bin/python ./build.sh --appimage --appimagetool "$RUNNER_TEMP/appimagetool"
+          mkdir release
+          mv "dist/LibreVault-$(uname -m).AppImage" "release/LibreVault-$VERSION-$(uname -m).AppImage"
+      - name: Build Debian package
+        run: |
+          arch=$(dpkg --print-architecture)
+          deb_version=$(printf '%s' "$VERSION" | tr '-' '~')
+          pkg=build/deb
+          rm -rf "$pkg"
+          install -Dm755 dist/libre-vault "$pkg/usr/bin/libre-vault"
+          install -Dm644 packaging/libre-vault.desktop "$pkg/usr/share/applications/libre-vault.desktop"
+          install -Dm644 packaging/libre-vault.svg "$pkg/usr/share/icons/hicolor/scalable/apps/libre-vault.svg"
+          install -Dm644 LICENSE "$pkg/usr/share/doc/libre-vault/copyright"
+          desktop-file-validate "$pkg/usr/share/applications/libre-vault.desktop"
+          mkdir -p "$pkg/DEBIAN"
+          cat > "$pkg/DEBIAN/control" <<EOF
+          Package: libre-vault
+          Version: $deb_version
+          Section: editors
+          Priority: optional
+          Architecture: $arch
+          Maintainer: $GITHUB_REPOSITORY_OWNER <$GITHUB_REPOSITORY_OWNER@users.noreply.github.com>
+          Homepage: https://github.com/$GITHUB_REPOSITORY
+          Description: Local-first Markdown vault editor
+           A GTK desktop editor for local Markdown vaults. This package contains a
+           self-contained build with Python, GTK, and its dependencies bundled.
+          EOF
+          # Name the file with $VERSION: GitHub rewrites "~" in asset names, which
+          # would break the names inside the signatures' SHA256SUMS.
+          dpkg-deb --build --root-owner-group "$pkg" "release/libre-vault_${VERSION}_${arch}.deb"
+          dpkg-deb --info "release/libre-vault_${VERSION}_${arch}.deb"
+      - name: Check the installed package and AppImage
+        run: |
+          sudo apt-get install -y ./release/*.deb
+          (cd "$RUNNER_TEMP" && env -u PYTHONPATH /usr/bin/libre-vault --help)
+          export PYTHON=.venv-build/bin/python
+          ./check.sh --script scripts/check_build.py /usr/bin/libre-vault
+          ./check.sh --script scripts/check_build.py release/*.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK and build dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          brew install pygobject3 gtk+3 adwaita-icon-theme poppler
+          python_formula=$(brew deps pygobject3 | awk '/^python@/ {print; exit}')
+          python_path="$(brew --prefix "$python_formula")/bin/python${python_formula#python@}"
+          "$python_path" -m venv --system-site-packages .venv-build
+          .venv-build/bin/python -m pip install -r requirements-build.txt
+      - name: Build app bundle
+        run: |
+          PYTHON=.venv-build/bin/python ./build.sh
+          test -d 'dist/Libre Vault.app'
+      - name: Build disk image
+        run: |
+          staging=build/dmg
+          rm -rf "$staging"
+          mkdir -p "$staging" release
+          ditto 'dist/Libre Vault.app' "$staging/Libre Vault.app"
+          ln -s /Applications "$staging/Applications"
+          dmg="release/LibreVault-$VERSION-macOS-arm64.dmg"
+          # hdiutil sometimes reports "Resource busy" on hosted runners.
+          for attempt in 1 2 3 4 5; do
+            if hdiutil create -volname 'Libre Vault' -srcfolder "$staging" -fs HFS+ \
+                -format UDZO -ov "$dmg"; then
+              break
+            fi
+            if [ "$attempt" = 5 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
+          hdiutil verify "$dmg"
+      - name: Check the disk image
+        run: |
+          mount=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" release/*.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          test -L "$mount/Applications"
+          (cd "$RUNNER_TEMP" && env -u PYTHONPATH "$mount/Libre Vault.app/Contents/MacOS/libre-vault" --help)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [version, linux, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Sign installers
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          scripts/sign_release.sh release
+          ls -l release
+      - name: Upload signed files (manual runs)
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibreVault-${{ env.VERSION }}-signed
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=
+          case "$VERSION" in *-*|*~*) prerelease=--prerelease ;; esac
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            cat <<'EOF'
+          ## Verifying downloads
+
+          Each file has a detached GPG signature (`.asc`). Import the release key, then verify:
+
+          ```sh
+          gpg --import libre-vault-release-key.asc
+          gpg --verify <file>.asc <file>
+          gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS
+          ```
+
+          EOF
+            echo "Signing key fingerprint: \`$(gpg --show-keys --with-colons release/libre-vault-release-key.asc | awk -F: '/^fpr:/ {print $10; exit}')\`"
+            echo
+            echo 'The macOS app is not notarized. If macOS blocks the first launch, open System Settings → Privacy & Security and choose Open Anyway.'
+          } > "$notes"
+          gh release create "$TAG" release/* --verify-tag --title "Libre Vault $VERSION" \
+            --notes-file "$notes" --generate-notes $prerelease
