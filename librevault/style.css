@@ -1,22 +1,22 @@
 /* A quiet writing surface, framed by sage navigation and warm typography. */
-@define-color canvas #222725;
-@define-color panel #1a1f1d;
-@define-color hover #2b332f;
-@define-color selected #33483e;
-@define-color ink #d7dfda;
-@define-color muted #9eafa5;
-@define-color edge #343e38;
-@define-color accent #a8d5bb;
-@define-color raised #29312c;
-@define-color button_bg #2b352e;
-@define-color border #435047;
-@define-color focus_edge #8ab69a;
-@define-color bright #f1f4ed;
-@define-color soft #b5c5ba;
-@define-color link #a8d5bb;
-@define-color code_bg #1b211e;
-@define-color selection_bg #3f5d4c;
-@define-color panel_border #a8c8b4;
+@define-color canvas #1e1f22;
+@define-color panel #18191b;
+@define-color hover #2a2c30;
+@define-color selected #2f3440;
+@define-color ink #dcdde0;
+@define-color muted #9a9ca3;
+@define-color edge #2e3035;
+@define-color accent #8ab4f8;
+@define-color raised #25272b;
+@define-color button_bg #2b2d31;
+@define-color border #3e4148;
+@define-color focus_edge #6e8fd0;
+@define-color bright #f2f3f5;
+@define-color soft #b8bac0;
+@define-color link #8ab4f8;
+@define-color code_bg #191a1d;
+@define-color selection_bg #264f78;
+@define-color panel_border #8a8d96;
 /* Keep theme-provided small labels from shrinking below the app font size. */
 * { font-size: inherit; }
 window, dialog { background: @canvas; color: @ink; font-family: "Inter", "Cantarell", sans-serif; font-size: 11pt; }

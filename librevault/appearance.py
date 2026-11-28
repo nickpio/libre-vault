@@ -6,15 +6,15 @@ from .preferences import MIN_FONT_SIZE, normalize_editor_font
 
 PALETTES = {
     'dark': {
-        'canvas': '#222725', 'panel': '#1a1f1d', 'hover': '#2b332f', 'selected': '#33483e',
-        'ink': '#d7dfda', 'muted': '#9eafa5', 'edge': '#343e38', 'accent': '#a8d5bb',
-        'raised': '#29312c', 'button_bg': '#2b352e', 'border': '#435047',
-        'focus_edge': '#8ab69a', 'bright': '#f1f4ed', 'soft': '#b5c5ba', 'link': '#a8d5bb',
-        'code_bg': '#1b211e', 'selection_bg': '#3f5d4c', 'panel_border': '#a8c8b4',
+        'canvas': '#1e1f22', 'panel': '#18191b', 'hover': '#2a2c30', 'selected': '#2f3440',
+        'ink': '#dcdde0', 'muted': '#9a9ca3', 'edge': '#2e3035', 'accent': '#8ab4f8',
+        'raised': '#25272b', 'button_bg': '#2b2d31', 'border': '#3e4148',
+        'focus_edge': '#6e8fd0', 'bright': '#f2f3f5', 'soft': '#b8bac0', 'link': '#8ab4f8',
+        'code_bg': '#191a1d', 'selection_bg': '#264f78', 'panel_border': '#8a8d96',
         'highlight_bg': '#5c4b16', 'highlight_fg': '#fff4cc',
         'mark_bg': '#6b5420', 'mark_fg': '#f1f4ed',
-        'code_keyword': '#d2a8ff', 'code_string': '#b5cf96', 'code_comment': '#9eafa5',
-        'code_number': '#e0b77d', 'code_builtin': '#92cbd0',
+        'code_keyword': '#d2a8ff', 'code_string': '#b5cf96', 'code_comment': '#8b8e96',
+        'code_number': '#e0b77d', 'code_builtin': '#7fcfd9',
     },
     'light': {
         'canvas': '#fcfbf7', 'panel': '#f0f1ea', 'hover': '#e5e9df', 'selected': '#dce9dc',
