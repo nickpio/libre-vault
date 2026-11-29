@@ -1,8 +1,12 @@
 """Workspace tab order, restoration, and animation lifecycle."""
 from tests.gui_wait import wait_for_work
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
 
 try:
     from librevault.app import Window
@@ -94,3 +98,79 @@ class TabTests(unittest.TestCase):
         window.tabs.reorder_child(alpha, 0)
         self.assertIsNone(window.tabs._animation)
         self.assertEqual(window.tabs.get_tab_label(alpha).get_opacity(), 1.)
+
+    def test_dock_and_note_tab_headers_align_without_size_warnings(self):
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), '--header-probe'],
+            cwd=ROOT, capture_output=True, text=True, timeout=20)
+        if result.returncode == 77:
+            self.skipTest('GTK 3 and a display are required')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('for_size smaller than min-size', result.stderr)
+        self.assertNotIn('Gtk-WARNING', result.stderr)
+        self.assertIn('Header probe passed', result.stdout)
+
+
+def _header_probe():
+    try:
+        import gi
+        gi.require_version('Gtk', '3.0')
+        from gi.repository import Gio, GLib, Gtk
+    except (ImportError, ValueError):
+        return 77
+    if not Gtk.init_check()[0]:
+        return 77
+
+    sys.path.insert(0, str(ROOT))
+    from librevault.app import Window
+
+    def drain():
+        context = GLib.MainContext.default()
+        for _ in range(1000):
+            if not context.pending():
+                return
+            context.iteration(False)
+
+    def header_height(notebook):
+        page = notebook.get_nth_page(notebook.get_current_page())
+        return page.get_allocation().y - notebook.get_allocation().y - page.get_border_width()
+
+    app = Gtk.Application(application_id='org.librevault.TabHeaderProbe',
+                          flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.register(None)
+    with TemporaryDirectory(prefix='librevault-tab-header-') as directory:
+        root = Path(directory)
+        (root / 'A.md').write_text('Alpha')
+        (root / 'B.md').write_text('Beta')
+        window = Window(app, root, preferences_path=root / '.settings.json')
+        window.set_accept_focus(False)
+        window.set_focus_on_map(False)
+        window.show_all()
+        wait_for_work(window)
+        window.open_note('A.md')
+        window.open_note('B.md')
+        drain()
+        left_h = header_height(window.left_dock)
+        tabs_h = header_height(window.tabs)
+        right_h = header_height(window.right_dock)
+        if not (left_h == tabs_h == right_h):
+            print(f'Misaligned headers: left={left_h} tabs={tabs_h} right={right_h}', file=sys.stderr)
+            window.destroy()
+            drain()
+            return 1
+        window.left_dock.set_current_page(1)
+        drain()
+        window.set_tab_mode('stacked')
+        drain()
+        window.set_tab_mode('tabs')
+        drain()
+        window.destroy()
+        drain()
+    print('Header probe passed')
+    return 0
+
+
+if __name__ == '__main__':
+    if '--header-probe' in sys.argv:
+        raise SystemExit(_header_probe())
+    unittest.main()

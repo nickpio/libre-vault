@@ -5,11 +5,33 @@ macOS have portable storage code and source setup instructions, but native GUI
 and packaged-artifact validation on those systems is still pending. Mobile
 Windows devices and iOS are outside this desktop scope.
 
+## Automatic setup
+
+`./setup.sh` checks which of the native packages listed below are already
+installed and installs only the missing ones, then creates `.venv` with
+`--system-site-packages` so it can see the GTK bindings, installs
+`requirements.txt`, and checks the application's imports. It supports
+Debian/Ubuntu, Arch, Fedora, openSUSE, macOS with Homebrew, and Windows in the
+MSYS2 **UCRT64** terminal.
+
+```sh
+./setup.sh                  # install what is missing and verify it
+./setup.sh --no-optional    # skip PDF and media preview libraries
+./setup.sh --skip-system    # leave system packages untouched
+./setup.sh --with-build     # also install requirements-build.txt
+./setup.sh --check          # verify the current environment only
+./setup.sh --dry-run        # print the commands without running them
+```
+
+The remaining sections describe the same steps manually, which is useful when a
+distribution is unsupported or packages must be installed differently.
+
 ## Windows
 
 Install [MSYS2](https://www.msys2.org/) and open its **UCRT64** terminal.
 Use its Python and GTK together, rather than mixing them with a python.org
-Python installation. Install dependencies with:
+Python installation. `./setup.sh` automates the commands below. Install
+dependencies with:
 
 ```sh
 pacman -S --needed mingw-w64-ucrt-x86_64-python-gobject mingw-w64-ucrt-x86_64-gtk3 mingw-w64-ucrt-x86_64-python-cairo mingw-w64-ucrt-x86_64-python-markdown-it-py mingw-w64-ucrt-x86_64-python-yaml mingw-w64-ucrt-x86_64-python-matplotlib mingw-w64-ucrt-x86_64-adwaita-icon-theme
@@ -24,7 +46,9 @@ introspection bindings in the same environment.
 
 ## macOS
 
-Install [Homebrew](https://brew.sh/), then install GTK 3 and PyGObject:
+Install [Homebrew](https://brew.sh/), then install GTK 3 and PyGObject.
+`./setup.sh` automates the steps below and reuses the Homebrew Python that
+`pygobject3` depends on. Manual installation:
 
 ```sh
 brew install pygobject3 gtk+3 adwaita-icon-theme hicolor-icon-theme

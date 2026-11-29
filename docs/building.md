@@ -14,6 +14,9 @@ python3 -m venv --system-site-packages .venv-build
 PYTHON=.venv-build/bin/python ./build.sh
 ```
 
+`./setup.sh --with-build` installs the runtime dependencies and PyInstaller into
+`.venv` instead; then use `PYTHON=.venv/bin/python ./build.sh`.
+
 The output is `dist/libre-vault`, containing Python, GTK, Python dependencies, and application resources. Poppler PDF previews are bundled when its introspection bindings are installed at build time.
 
 ```sh

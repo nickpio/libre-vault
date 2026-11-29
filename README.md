@@ -46,7 +46,19 @@ Ordinary files and folders. No accounts, no lock-in.
 
 Requires **Python 3.10+**, **GTK 3**, and the packages in [`requirements.txt`](requirements.txt). Linux is the validated platform; see [Windows and macOS setup](docs/platforms.md) for native dependencies and validation limits.
 
-Install the runtime dependencies for your Linux distribution:
+Clone, then let the setup script install everything else:
+
+```sh
+git clone https://github.com/nickpio/libre-vault.git
+cd libre-vault
+./setup.sh
+. .venv/bin/activate        # optional; run.sh then uses the venv
+./run.sh example-vault
+```
+
+`./setup.sh` detects Debian/Ubuntu, Arch, Fedora, openSUSE, macOS with Homebrew, and Windows in the MSYS2 UCRT64 terminal. It checks which GTK 3 and PyGObject packages are already installed, installs only the missing ones, creates `.venv` with access to those bindings, installs `requirements.txt`, and verifies the application's imports. Use `--no-optional` to skip PDF and media previews, `--skip-system` to leave system packages untouched, `--with-build` to add build tools, and `--check` to verify only.
+
+To install the native packages yourself instead, use the commands for your Linux distribution:
 
 ```sh
 # Debian / Ubuntu
@@ -61,15 +73,7 @@ sudo dnf install python3-gobject gtk3 python3-markdown-it-py python3-pyyaml pyth
 
 Poppler is optional and enables PDF previews. GTK and its introspection bindings must come from your system package manager, even when installing Python packages with pip.
 
-Clone and run:
-
-```sh
-git clone https://github.com/nickpio/libre-vault.git
-cd libre-vault
-./run.sh example-vault
-```
-
-Run `./run.sh /path/to/vault` to open your own folder, or `./run.sh` for the welcome screen or last-opened vault. The Python entry point is `python3 -m librevault [vault]`.
+Run `./run.sh /path/to/vault` to open your own folder, or `./run.sh` for the welcome screen or last-opened vault. The Python entry point is `python3 -m librevault [vault]`. After `./setup.sh`, either activate `.venv` first or call `.venv/bin/python -m librevault` directly.
 
 For a standalone executable or Linux AppImage, see [Building](docs/building.md).
 
