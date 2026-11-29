@@ -27,6 +27,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb python3-gi python3-gi-cairo gir1.2-gtk-3.0 \
             python3-markdown-it python3-yaml python3-matplotlib gir1.2-poppler-0.18 \
+            librsvg2-common \
             gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 \
             fonts-noto-core fonts-noto-cjk
       # GUI tests skip without a display, but the smoke test exits non-zero.

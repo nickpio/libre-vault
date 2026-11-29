@@ -62,7 +62,7 @@ To install the native packages yourself instead, use the commands for your Linux
 
 ```sh
 # Debian / Ubuntu
-sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-markdown-it python3-yaml python3-matplotlib gir1.2-poppler-0.18
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 librsvg2-common python3-markdown-it python3-yaml python3-matplotlib gir1.2-poppler-0.18
 
 # Arch Linux
 sudo pacman -S python-gobject python-cairo gtk3 python-markdown-it-py python-yaml python-matplotlib poppler-glib

@@ -28,7 +28,8 @@ VENV = ROOT / '.venv'
 # enables optional PDF previews and media playback.
 SYSTEM_PACKAGES = {
     'debian': {
-        'required': ['python3-gi', 'python3-gi-cairo', 'gir1.2-gtk-3.0',
+        # librsvg2-common is GTK's SVG loader; without it symbolic icons fail to load.
+        'required': ['python3-gi', 'python3-gi-cairo', 'gir1.2-gtk-3.0', 'librsvg2-common',
                      'python3-markdown-it', 'python3-yaml', 'python3-matplotlib',
                      'python3-venv', 'python3-pip'],
         'optional': ['gir1.2-poppler-0.18', 'gir1.2-gstreamer-1.0',
@@ -87,8 +88,8 @@ QUERIES = {
 }
 
 MANUAL_HINTS = {
-    'debian': 'sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-markdown-it '
-              'python3-yaml python3-matplotlib python3-venv python3-pip',
+    'debian': 'sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 librsvg2-common '
+              'python3-markdown-it python3-yaml python3-matplotlib python3-venv python3-pip',
     'arch': 'sudo pacman -S python-gobject python-cairo gtk3 python-markdown-it-py python-yaml '
             'python-matplotlib poppler-glib',
     'fedora': 'sudo dnf install python3-gobject gtk3 python3-markdown-it-py python3-pyyaml '
