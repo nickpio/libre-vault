@@ -3,6 +3,7 @@ from tests.gui_wait import wait_for_work
 from pathlib import Path
 import subprocess
 import sys
+import time
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -131,8 +132,27 @@ def _header_probe():
                 return
             context.iteration(False)
 
+    def current_page(notebook):
+        return notebook.get_nth_page(notebook.get_current_page())
+
+    def wait_for_layout(*notebooks, timeout=5):
+        # A page opened moments ago keeps GTK's placeholder allocation (-1, -1, 1, 1)
+        # until the next frame's layout pass. An empty event queue does not mean that
+        # frame has run (on Xvfb it often has not), so wait for real allocations.
+        deadline = time.monotonic() + timeout
+        context = GLib.MainContext.default()
+        while time.monotonic() < deadline:
+            drain()
+            pages = [current_page(notebook) for notebook in notebooks]
+            if all(page is not None and page.get_mapped() and page.get_allocated_width() > 1
+                   and page.get_allocation().y >= 0 for page in pages):
+                return True
+            GLib.timeout_add(10, lambda: False)
+            context.iteration(True)
+        return False
+
     def header_height(notebook):
-        page = notebook.get_nth_page(notebook.get_current_page())
+        page = current_page(notebook)
         return page.get_allocation().y - notebook.get_allocation().y - page.get_border_width()
 
     app = Gtk.Application(application_id='org.librevault.TabHeaderProbe',
@@ -149,7 +169,12 @@ def _header_probe():
         wait_for_work(window)
         window.open_note('A.md')
         window.open_note('B.md')
-        drain()
+        wait_for_work(window)
+        if not wait_for_layout(window.left_dock, window.tabs, window.right_dock):
+            print('Tab pages were never allocated', file=sys.stderr)
+            window.destroy()
+            drain()
+            return 1
         left_h = header_height(window.left_dock)
         tabs_h = header_height(window.tabs)
         right_h = header_height(window.right_dock)

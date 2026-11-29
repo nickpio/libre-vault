@@ -298,7 +298,7 @@ class KeybindCheatsheet(Gtk.Dialog):
         row.set_header(heading)
         heading.show()
 
-    def select_binding(self, index, focus=True):
+    def select_binding(self, index, focus=True, align_top=False):
         row = self.bindings.get_row_at_index(index)
         self.bindings.select_row(row)
         if focus:
@@ -309,6 +309,9 @@ class KeybindCheatsheet(Gtk.Dialog):
         header = row.get_header()
         if index == 0:
             self.scroll.get_vadjustment().set_value(0)
+        elif align_top:
+            # A section jump reads best with its heading at the top of the view.
+            self.scroll.get_vadjustment().set_value(max(0, (header or row).get_allocation().y))
         elif header is not None:
             self.scroll.get_vadjustment().clamp_page(
                 header.get_allocation().y, row.get_allocation().y + row.get_allocated_height())
@@ -325,8 +328,15 @@ class KeybindCheatsheet(Gtk.Dialog):
         if modifiers:
             return False
         search_focused = self.get_focus() is self.search
-        if search_focused and event.keyval in (Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Home, Gdk.KEY_End):
+        if search_focused and event.keyval in (Gdk.KEY_Home, Gdk.KEY_End):
             return False
+        if search_focused and event.keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
+            # Arrows edit the search text until the caret reaches that edge, so the
+            # hint's "←→ Sections" also works while the search field has focus.
+            caret = self.search.get_position()
+            edge = 0 if event.keyval == Gdk.KEY_Left else len(self.search.get_text())
+            if caret != edge:
+                return False
         if event.keyval not in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Home, Gdk.KEY_End):
             return False
         rows = self.visible_rows()
@@ -348,7 +358,8 @@ class KeybindCheatsheet(Gtk.Dialog):
             index = 0
         elif event.keyval == Gdk.KEY_End:
             index = last
-        self.select_binding(rows[index].get_index(), focus=not search_focused)
+        jump = event.keyval in (Gdk.KEY_Left, Gdk.KEY_Right)
+        self.select_binding(rows[index].get_index(), focus=not search_focused, align_top=jump)
         return True
 
 

@@ -42,6 +42,20 @@ def configure_data_dirs():
     os.environ['XDG_DATA_DIRS'] = os.pathsep.join(directories)
 
 
+APP_ICONS = Path(__file__).with_name('assets') / 'icons'
+
+
+def install_app_icons():
+    """Add bundled icons the system themes do not draw, such as the floppy disk."""
+    from gi.repository import Gtk
+
+    theme = Gtk.IconTheme.get_default()
+    path = str(APP_ICONS)
+    if path not in (theme.get_search_path() or []):
+        theme.append_search_path(path)
+    return theme
+
+
 def require_gtk_schemas():
     """Fail with an actionable message instead of a fatal GSettings abort."""
     from gi.repository import Gio

@@ -1,0 +1,11 @@
+[Icon Theme]
+Name=Libre Vault
+Comment=App icons drawn in the current theme's text color
+Directories=scalable/actions
+
+[scalable/actions]
+Size=16
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Actions

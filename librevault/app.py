@@ -35,7 +35,7 @@ from .settings import SettingsDialog
 from .preferences import PreferencesStore
 from .plugins import PluginManager
 from .appearance import stylesheet
-from .gtk_runtime import install_window_header
+from .gtk_runtime import install_app_icons, install_window_header
 from .panels import SIDEBAR_DEFAULT_RATIO, SIDEBAR_MAX, SIDEBAR_OPEN_LIMIT, SlidingPanel, sidebar_widths
 from .tabs import WorkspaceTabs
 from .navigation import Location, NavigationHistory
@@ -54,6 +54,15 @@ from .templates import (
 
 
 CSS = Path(__file__).with_name('style.css').read_bytes()
+# Adwaita draws document-save-symbolic as a download arrow, so ship a floppy disk.
+SAVE_ICON = 'librevault-save-symbolic'
+SAVE_ICON_FALLBACK = 'document-save-symbolic'
+
+
+def save_icon_name():
+    """Name the bundled floppy disk, or the theme's save arrow if it is missing."""
+    theme = install_app_icons()
+    return SAVE_ICON if theme.has_icon(SAVE_ICON) else SAVE_ICON_FALLBACK
 
 
 def format_timestamp(value):
@@ -334,7 +343,7 @@ class Window(VaultLifecycleMixin, WorkspaceStateMixin, Gtk.ApplicationWindow):
         self.details_toggle.set_active(True)
         self.details_toggle.get_style_context().add_class('icon-button')
         header.pack_end(self.details_toggle)
-        self.save_button = self.icon_button('document-save-symbolic', 'Save note · Ctrl+S', self.save_current)
+        self.save_button = self.icon_button(save_icon_name(), 'Save note · Ctrl+S', self.save_current)
         header.pack_end(self.save_button)
         header.pack_start(self.icon_button('view-grid-symbolic', 'Graph view · Ctrl+Alt+G', self.show_graph))
         header.pack_start(self.icon_button('go-previous-symbolic', 'Navigate back · Alt+Left', self.navigate_back))

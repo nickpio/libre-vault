@@ -110,6 +110,15 @@ class WelcomeTests(unittest.TestCase):
             self.assertTrue(header.get_show_close_button())
         self.assertTrue(self.window.get_decorated())
 
+    def test_save_button_uses_the_bundled_floppy_disk(self):
+        # Adwaita draws document-save-symbolic as an arrow, so the app ships its own disk.
+        from librevault.gtk_runtime import APP_ICONS, install_app_icons
+        icon = self.window.save_button.get_image().get_icon_name().icon_name
+        self.assertEqual(icon, application.SAVE_ICON)
+        self.assertTrue((APP_ICONS / 'hicolor' / 'scalable' / 'actions'
+                         / f'{application.SAVE_ICON}.svg').is_file())
+        self.assertTrue(install_app_icons().has_icon(application.SAVE_ICON))
+
     def test_no_vault_has_welcome_and_no_filesystem_side_effects(self):
         self.assertIsNone(self.window.vault)
         self.assertIsNone(self.window.current())

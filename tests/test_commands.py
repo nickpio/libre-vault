@@ -146,6 +146,34 @@ class CommandTests(unittest.TestCase):
         self.assertIs(self.window.current(), pane)
         self.assertFalse(pane.dirty)
 
+    def test_cheatsheet_arrows_walk_sections_while_the_search_has_focus(self):
+        self.window.show_keybinds()
+        sheet = self.window.cheatsheet
+        self.assertIs(sheet.get_focus(), sheet.search)
+        self.assertEqual(sheet.search.get_text(), '')
+
+        def section():
+            return sheet.bindings.get_selected_row().section
+
+        self.assertEqual(section(), 0)
+        self.assertTrue(sheet.key_press(sheet, self.event(Gdk.KEY_Right)))
+        self.assertEqual(section(), 1)
+        self.assertIs(sheet.get_focus(), sheet.search)
+        self.assertTrue(sheet.key_press(sheet, self.event(Gdk.KEY_Right)))
+        next_section = section()
+        self.assertGreater(next_section, 1)
+        self.assertTrue(sheet.key_press(sheet, self.event(Gdk.KEY_Left)))
+        self.assertEqual(section(), 1)
+        # Typing keeps the arrows for the caret; at an edge they reach the sections.
+        sheet.search.set_text('save')
+        sheet.search.set_position(4)
+        self.assertFalse(sheet.key_press(sheet, self.event(Gdk.KEY_Left)))
+        self.assertTrue(sheet.key_press(sheet, self.event(Gdk.KEY_Right)))
+        sheet.search.set_position(0)
+        self.assertFalse(sheet.key_press(sheet, self.event(Gdk.KEY_Right)))
+        self.assertTrue(sheet.key_press(sheet, self.event(Gdk.KEY_Left)))
+        sheet.destroy()
+
     def test_command_click_and_repeated_open_do_not_duplicate_dialogs(self):
         palette = self.open_palette()
         self.window.show_command_palette()
